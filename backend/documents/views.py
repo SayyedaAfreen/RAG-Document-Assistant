@@ -22,6 +22,7 @@ collection = chroma_client.get_or_create_collection(name="documents")
 def upload_documents(request):
     """
     Handle multiple PDF file uploads, extract text, chunk, and store embeddings
+    Optimized for speed with batch operations
     """
     try:
         files = request.FILES.getlist('files')
@@ -29,6 +30,16 @@ def upload_documents(request):
             return JsonResponse({'error': 'No files provided'}, status=400)
         
         processed_count = 0
+        total_chunks = 0
+        
+        # Batch storage for ChromaDB
+        batch_documents = []
+        batch_metadatas = []
+        batch_ids = []
+        batch_embeddings = []
+        
+        # Batch storage for Django models
+        document_chunks_to_create = []
         
         for file in files:
             if not file.name.endswith('.pdf'):
@@ -58,42 +69,58 @@ def upload_documents(request):
                         'page_number': page_num
                     })
             
-            # Generate embeddings and store in ChromaDB
+            # Generate embeddings and prepare for batch storage
+            chunk_embeddings = []
             for i, chunk_data in enumerate(chunks):
-                # Create DocumentChunk record
-                doc_chunk = DocumentChunk.objects.create(
-                    document=chunk_data['document'],
-                    content=chunk_data['content'],
-                    page_number=chunk_data['page_number']
-                )
-                
                 # Generate embedding
                 embedding = generate_embeddings(chunk_data['content'])
+                chunk_embeddings.append(embedding)
                 
-                # Store in ChromaDB
-                collection.add(
-                    documents=[chunk_data['content']],
-                    metadatas=[{
-                        "document_id": doc.id,
-                        "document_name": doc.name,
-                        "page_number": chunk_data['page_number'],
-                        "chunk_id": doc_chunk.id
-                    }],
-                    ids=[f"{doc.id}_{doc_chunk.id}"],
-                    embeddings=[embedding.tolist()]
-                )
+                # Prepare for batch ChromaDB storage
+                chunk_id = f"{doc.id}_{i}"
+                batch_documents.append(chunk_data['content'])
+                batch_metadatas.append({
+                    "document_id": doc.id,
+                    "document_name": doc.name,
+                    "page_number": chunk_data['page_number'],
+                    "chunk_id": chunk_id
+                })
+                batch_ids.append(chunk_id)
+                batch_embeddings.append(embedding.tolist())
                 
-                # Update embedding in DB
-                doc_chunk.embedding = json.dumps(embedding.tolist())
-                doc_chunk.save()
+                # Prepare for batch Django model creation
+                document_chunks_to_create.append(DocumentChunk(
+                    document=chunk_data['document'],
+                    content=chunk_data['content'],
+                    page_number=chunk_data['page_number'],
+                    embedding=json.dumps(embedding.tolist())
+                ))
             
-            doc.processed = True
-            doc.save()
+            total_chunks += len(chunks)
             processed_count += 1
         
+        # Batch create DocumentChunk records
+        if document_chunks_to_create:
+            DocumentChunk.objects.bulk_create(document_chunks_to_create, batch_size=100)
+        
+        # Batch store in ChromaDB
+        if batch_documents:
+            collection.add(
+                documents=batch_documents,
+                metadatas=batch_metadatas,
+                ids=batch_ids,
+                embeddings=batch_embeddings
+            )
+        
+        # Mark all documents as processed
+        Document.objects.filter(
+            name__in=[f.name for f in files if f.name.endswith('.pdf')]
+        ).update(processed=True)
+        
         return JsonResponse({
-            'message': 'Documents processed successfully',
-            'processed_documents': processed_count
+            'message': f'Documents processed successfully. Processed {processed_count} documents with {total_chunks} chunks.',
+            'processed_documents': processed_count,
+            'total_chunks': total_chunks
         })
         
     except Exception as e:
@@ -211,6 +238,42 @@ def query_documents(request):
     except Exception as e:
         error_traceback = traceback.format_exc()
         print(f"Query error: {str(e)}")
+        print(f"Traceback: {error_traceback}")
+        return JsonResponse({'error': str(e), 'traceback': error_traceback}, status=500)
+
+@csrf_exempt
+@require_http_methods(["GET"])
+def get_chat_history(request):
+    """
+    Retrieve chat history
+    """
+    try:
+        # Get the last 10 chat history entries, ordered by creation time
+        chat_history = ChatHistory.objects.all().order_by('-created_at')[:10]
+        
+        # Convert to JSON-serializable format
+        history_data = []
+        for entry in chat_history:
+            try:
+                sources = json.loads(entry.sources) if entry.sources else []
+            except json.JSONDecodeError:
+                sources = []
+                
+            history_data.append({
+                'query': entry.query,
+                'response': entry.response,
+                'sources': sources,
+                'created_at': entry.created_at.isoformat()
+            })
+        
+        # Return in chronological order (oldest first)
+        return JsonResponse({
+            'chat_history': list(reversed(history_data))
+        })
+        
+    except Exception as e:
+        error_traceback = traceback.format_exc()
+        print(f"Chat history error: {str(e)}")
         print(f"Traceback: {error_traceback}")
         return JsonResponse({'error': str(e), 'traceback': error_traceback}, status=500)
 

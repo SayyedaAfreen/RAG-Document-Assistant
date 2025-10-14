@@ -4,6 +4,7 @@ from sentence_transformers import SentenceTransformer
 import numpy as np
 import chromadb
 import time
+from functools import lru_cache
 
 # Initialize the sentence transformer model once at module level for reuse
 # Using a smaller model for efficiency
@@ -12,6 +13,12 @@ model_load_start = time.time()
 model = SentenceTransformer('all-MiniLM-L6-v2')
 model_load_time = time.time() - model_load_start
 print(f"Model loaded in {model_load_time:.2f} seconds")
+
+# Cache for embeddings to avoid recomputation
+@lru_cache(maxsize=1000)
+def cached_encode(text):
+    """Cached encoding to avoid recomputing embeddings for identical texts"""
+    return model.encode(text)
 
 def extract_text_from_pdf(pdf_path):
     """
@@ -61,13 +68,42 @@ def chunk_text(text, chunk_size=500, overlap=50):
 def generate_embeddings(text):
     """
     Generate embeddings for the given text using SentenceTransformer
+    Optimized with caching for better performance
     """
     if not text:
         return np.zeros(384)  # Return zero vector for empty text
     
-    # Generate embedding
-    embedding = model.encode(text)
+    # Generate embedding with caching
+    embedding = cached_encode(text)
     return embedding
+
+def generate_embeddings_batch(texts):
+    """
+    Generate embeddings for a batch of texts using SentenceTransformer
+    More efficient for multiple texts
+    """
+    if not texts:
+        return []
+    
+    # Filter out empty texts and keep track of their positions
+    non_empty_texts = []
+    positions = []
+    embeddings = [np.zeros(384)] * len(texts)  # Initialize with zero vectors
+    
+    for i, text in enumerate(texts):
+        if text and text.strip():
+            non_empty_texts.append(text)
+            positions.append(i)
+        else:
+            embeddings[i] = np.zeros(384)
+    
+    # Generate embeddings for non-empty texts in batch
+    if non_empty_texts:
+        batch_embeddings = model.encode(non_empty_texts)
+        for pos, embedding in zip(positions, batch_embeddings):
+            embeddings[pos] = embedding
+    
+    return embeddings
 
 def query_chromadb(collection, query_embedding, n_results=3):
     """
