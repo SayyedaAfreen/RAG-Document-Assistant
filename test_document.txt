@@ -1,0 +1,20 @@
+This is a sample document for testing the RAG system.
+
+The RAG (Retrieval-Augmented Generation) system combines information retrieval with language generation to provide accurate answers based on document content. The process involves several steps:
+
+1. Document ingestion and text extraction
+2. Text chunking for optimal processing
+3. Embedding generation using transformer models
+4. Vector storage in ChromaDB
+5. Query processing and similarity search
+6. Context retrieval from relevant documents
+7. Answer generation using language models
+
+Key Features of this RAG implementation:
+- PDF document upload and processing
+- Semantic search using vector embeddings
+- Natural language question answering
+- Source attribution with page numbers
+- Local processing without external APIs
+
+This sample document demonstrates the type of content that can be processed by the RAG system. Users can ask questions like "How does the RAG system work?" or "What are the key features?" and receive context-aware answers with references to specific parts of the document.

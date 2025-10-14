@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple RAG Document Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-12">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">RAG Document Assistant</h1>
+            <p class="text-gray-600">Upload PDFs and ask questions about their content</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Upload Section -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold mb-4">Upload Document</h2>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="pdf-upload">
+                        Select PDF File
+                    </label>
+                    <input 
+                        type="file" 
+                        id="pdf-upload" 
+                        accept=".pdf"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    >
+                </div>
+                <button 
+                    id="upload-btn"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md transition duration-300"
+                >
+                    Upload and Process
+                </button>
+                <div id="upload-status" class="mt-4 hidden"></div>
+            </div>
+
+            <!-- Query Section -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold mb-4">Ask Questions</h2>
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2" for="query-input">
+                        Your Question
+                    </label>
+                    <input 
+                        type="text" 
+                        id="query-input" 
+                        placeholder="Ask a question about your document..."
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                </div>
+                <button 
+                    id="query-btn"
+                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md transition duration-300"
+                >
+                    Get Answer
+                </button>
+                <div id="query-result" class="mt-4 hidden">
+                    <h3 class="font-semibold mb-2">Answer:</h3>
+                    <div id="answer-content" class="bg-gray-50 p-4 rounded-md mb-3"></div>
+                    <h3 class="font-semibold mb-2">Sources:</h3>
+                    <div id="sources-content" class="bg-gray-50 p-4 rounded-md"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Upload functionality
+        document.getElementById('upload-btn').addEventListener('click', async () => {
+            const fileInput = document.getElementById('pdf-upload');
+            const statusDiv = document.getElementById('upload-status');
+            
+            if (!fileInput.files.length) {
+                showStatus(statusDiv, 'Please select a PDF file', 'error');
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            if (!file.name.endsWith('.pdf')) {
+                showStatus(statusDiv, 'Please select a PDF file', 'error');
+                return;
+            }
+            
+            showStatus(statusDiv, 'Uploading and processing...', 'info');
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showStatus(statusDiv, `Document processed successfully!`, 'success');
+                    fileInput.value = '';
+                } else {
+                    showStatus(statusDiv, `Error: ${result.error}`, 'error');
+                }
+            } catch (error) {
+                showStatus(statusDiv, `Error: ${error.message}`, 'error');
+            }
+        });
+        
+        // Query functionality
+        document.getElementById('query-btn').addEventListener('click', async () => {
+            const queryInput = document.getElementById('query-input');
+            const resultDiv = document.getElementById('query-result');
+            const answerContent = document.getElementById('answer-content');
+            const sourcesContent = document.getElementById('sources-content');
+            
+            const query = queryInput.value.trim();
+            if (!query) {
+                alert('Please enter a question');
+                return;
+            }
+            
+            // Show loading state
+            answerContent.innerHTML = '<div class="flex items-center"><div class="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600 mr-2"></div><span>Thinking...</span></div>';
+            sourcesContent.innerHTML = '';
+            resultDiv.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: query })
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    answerContent.innerHTML = `<p>${result.answer}</p>`;
+                    
+                    if (result.sources && result.sources.length > 0) {
+                        let sourcesHtml = '<ul class="list-disc pl-5 space-y-1">';
+                        result.sources.forEach(source => {
+                            sourcesHtml += `<li>${source.filename} (Page ${source.page})</li>`;
+                        });
+                        sourcesHtml += '</ul>';
+                        sourcesContent.innerHTML = sourcesHtml;
+                    } else {
+                        sourcesContent.innerHTML = '<p>No sources found</p>';
+                    }
+                } else {
+                    answerContent.innerHTML = `<p class="text-red-600">Error: ${result.error}</p>`;
+                    sourcesContent.innerHTML = '';
+                }
+            } catch (error) {
+                answerContent.innerHTML = `<p class="text-red-600">Error: ${error.message}</p>`;
+                sourcesContent.innerHTML = '';
+            }
+        });
+        
+        // Helper function to show status messages
+        function showStatus(element, message, type) {
+            element.classList.remove('hidden');
+            element.innerHTML = `<p class="${getStatusClass(type)}">${message}</p>`;
+        }
+        
+        function getStatusClass(type) {
+            switch (type) {
+                case 'success': return 'p-3 bg-green-100 text-green-700 rounded-md';
+                case 'error': return 'p-3 bg-red-100 text-red-700 rounded-md';
+                case 'info': return 'p-3 bg-blue-100 text-blue-700 rounded-md';
+                default: return 'p-3 bg-gray-100 text-gray-700 rounded-md';
+            }
+        }
+    </script>
+</body>
+</html>

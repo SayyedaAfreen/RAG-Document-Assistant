@@ -1,0 +1,4 @@
+This is a sample text file for testing the RAG document assistant application. 
+The application should be able to process PDF documents, extract text, create embeddings, 
+and store them in ChromaDB for retrieval. When a user asks a question, the system should 
+retrieve relevant document chunks and use the Ollama DeepSeek model to generate answers.
