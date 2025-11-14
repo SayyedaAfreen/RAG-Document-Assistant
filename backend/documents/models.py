@@ -1,4 +1,5 @@
 from django.db import models
+from django.contrib.auth.models import User
 import os
 
 def upload_to(instance, filename):
@@ -31,3 +32,26 @@ class ChatHistory(models.Model):
     
     def __str__(self):
         return f"Query: {self.query[:50]}..."
+
+class FavoriteQuery(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='favorite_queries')
+    query = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+        unique_together = ['user', 'query']
+    
+    def __str__(self):
+        return f"{self.user.username} - {self.query[:50]}..."
+
+class RecentSearch(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='recent_searches')
+    query = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+    
+    def __str__(self):
+        return f"{self.user.username} - {self.query[:50]}..."

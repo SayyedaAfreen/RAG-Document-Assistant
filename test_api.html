@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>RAG Document Assistant - API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; background-color: #f8f9fa; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .endpoint { background: #f1f3f4; padding: 20px; margin: 20px 0; border-radius: 8px; }
+        button { background: #1a73e8; color: white; border: none; padding: 12px 20px; cursor: pointer; border-radius: 4px; font-size: 16px; margin: 5px; }
+        button:hover { background: #0d62c9; }
+        input, textarea { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        #result { background: #e8f0fe; padding: 20px; margin: 20px 0; border-left: 4px solid #1a73e8; border-radius: 4px; }
+        .file-input { padding: 12px; background: #f1f3f4; border-radius: 4px; margin: 10px 0; }
+        h1 { color: #1a73e8; text-align: center; }
+        h3 { margin-top: 0; color: #333; }
+        pre { background: #f1f3f4; padding: 15px; overflow: auto; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>RAG Document Assistant - API Test</h1>
+        
+        <div class="endpoint">
+            <h3>Health Check</h3>
+            <button onclick="testHealth()">Test Health</button>
+        </div>
+        
+        <div class="endpoint">
+            <h3>Upload Documents</h3>
+            <div class="file-input">
+                <input type="file" id="fileInput" multiple accept=".pdf">
+            </div>
+            <button onclick="testUpload()">Upload PDF Files</button>
+        </div>
+        
+        <div class="endpoint">
+            <h3>Query Documents</h3>
+            <textarea id="queryInput" placeholder="Enter your query here..." rows="4">What is this RAG system about?</textarea>
+            <button onclick="testQuery()">Submit Query</button>
+        </div>
+        
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const baseUrl = 'http://127.0.0.1:8000';
+        const resultDiv = document.getElementById('result');
+        
+        async function testHealth() {
+            resultDiv.innerHTML = 'Testing health endpoint...';
+            try {
+                const response = await fetch(`${baseUrl}/api/documents/health`);
+                const data = await response.json();
+                resultDiv.innerHTML = `<h3>Health Check Response:</h3><pre>${JSON.stringify(data, null, 2)}</pre>`;
+            } catch (error) {
+                resultDiv.innerHTML = `<h3>Error:</h3><pre>${error.message}</pre>`;
+            }
+        }
+        
+        async function testUpload() {
+            const fileInput = document.getElementById('fileInput');
+            const files = fileInput.files;
+            
+            if (files.length === 0) {
+                resultDiv.innerHTML = '<h3>Error:</h3><p>Please select at least one PDF file to upload.</p>';
+                return;
+            }
+            
+            resultDiv.innerHTML = 'Uploading files...';
+            
+            try {
+                const formData = new FormData();
+                for (let i = 0; i < files.length; i++) {
+                    formData.append('files', files[i]);
+                }
+                
+                const response = await fetch(`${baseUrl}/api/documents/upload`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                resultDiv.innerHTML = `<h3>Upload Response:</h3><pre>${JSON.stringify(data, null, 2)}</pre>`;
+            } catch (error) {
+                resultDiv.innerHTML = `<h3>Error:</h3><pre>${error.message}</pre>`;
+            }
+        }
+        
+        async function testQuery() {
+            const queryInput = document.getElementById('queryInput');
+            const query = queryInput.value.trim();
+            
+            if (!query) {
+                resultDiv.innerHTML = '<h3>Error:</h3><p>Please enter a query.</p>';
+                return;
+            }
+            
+            resultDiv.innerHTML = 'Processing query...';
+            
+            try {
+                const response = await fetch(`${baseUrl}/api/query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ query: query })
+                });
+                
+                const data = await response.json();
+                resultDiv.innerHTML = `
+                    <h3>Query Response:</h3>
+                    <h4>Answer:</h4>
+                    <p>${data.answer || 'No answer provided'}</p>
+                    <h4>Sources:</h4>
+                    <pre>${JSON.stringify(data.sources, null, 2)}</pre>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `<h3>Error:</h3><pre>${error.message}</pre>`;
+            }
+        }
+    </script>
+</body>
+</html>
